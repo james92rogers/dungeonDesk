@@ -1,0 +1,257 @@
+// schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id       Int    @id @default(autoincrement())
+  username String @unique
+  email    String @unique
+  password String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  campaignsOwned   Campaign[]        @relation("CampaignOwner")
+  playerCharacters PlayerCharacter[]
+  wares            UserWares[]       @relation("UserToWare")
+}
+
+model Campaign {
+  id            Int     @id @default(autoincrement())
+  name          String
+  description   String?
+  map           String?
+  owner_user_id Int
+  coverImage    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  owner              User                      @relation("CampaignOwner", fields: [owner_user_id], references: [id], onDelete: Cascade)
+  campaignCharacters CampaignPlayerCharacter[]
+  loreEntries        Lore[]                    @relation("CampaignToLore")
+  locations          Location[]                @relation("CampaignToLocation")
+  npcs               NPC[]                     @relation("CampaignToNPC")
+  pointsOfInterest   PointOfInterest[]         @relation("CampaignToPOI")
+  campaignWares      CampaignWares[]           @relation("CampaignToWare")
+  shopListings       ShopListings[]
+
+  @@index([owner_user_id])
+}
+
+model PlayerCharacter {
+  id      Int     @id @default(autoincrement())
+  name    String
+  image   String?
+  role    String?
+  user_id Int
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user                User                      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  campaignMemberships CampaignPlayerCharacter[]
+
+  @@index([user_id])
+}
+
+model CampaignPlayerCharacter {
+  id                 Int @id @default(autoincrement())
+  campaign_id        Int
+  playerCharacter_id Int
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  campaign        Campaign        @relation(fields: [campaign_id], references: [id], onDelete: Cascade)
+  playerCharacter PlayerCharacter @relation(fields: [playerCharacter_id], references: [id], onDelete: Cascade)
+
+  @@unique([campaign_id, playerCharacter_id]) // prevents duplicates
+  @@index([campaign_id])
+  @@index([playerCharacter_id])
+}
+
+model Lore {
+  id          Int    @id @default(autoincrement())
+  title       String
+  content     String
+  campaign_id Int
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  campaign Campaign @relation("CampaignToLore", fields: [campaign_id], references: [id], onDelete: Cascade)
+
+  @@index([campaign_id])
+}
+
+model Location {
+  id                 Int          @id @default(autoincrement())
+  name               String
+  description        String?
+  images             String[]
+  map                String?
+  type               LocationType
+  campaign_id        Int
+  parent_location_id Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  campaign         Campaign          @relation("CampaignToLocation", fields: [campaign_id], references: [id], onDelete: Cascade)
+  parent           Location?         @relation("SubLocations", fields: [parent_location_id], references: [id], onDelete: SetNull)
+  subLocations     Location[]        @relation("SubLocations")
+  npcs             NPC[]             @relation("LocationToNPC")
+  pointsOfInterest PointOfInterest[] @relation("LocationToPOI")
+  shopListings     ShopListings[]    @relation("LocationToShopListing")
+
+  @@index([campaign_id])
+  @@index([parent_location_id])
+}
+
+model NPC {
+  id                   Int     @id @default(autoincrement())
+  name                 String
+  bio                  String?
+  role                 String?
+  image                String?
+  campaign_id          Int
+  location_id          Int?
+  point_of_interest_id Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  campaign        Campaign         @relation("CampaignToNPC", fields: [campaign_id], references: [id], onDelete: Cascade)
+  location        Location?        @relation("LocationToNPC", fields: [location_id], references: [id], onDelete: SetNull)
+  pointOfInterest PointOfInterest? @relation("POIToNPC", fields: [point_of_interest_id], references: [id], onDelete: SetNull)
+
+  @@index([campaign_id])
+  @@index([location_id])
+  @@index([point_of_interest_id])
+}
+
+model PointOfInterest {
+  id          Int          @id @default(autoincrement())
+  name        String
+  description String?
+  image       String?
+  map         String?
+  type        LocationType
+  campaign_id Int
+  location_id Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  campaign     Campaign       @relation("CampaignToPOI", fields: [campaign_id], references: [id], onDelete: Cascade)
+  location     Location?      @relation("LocationToPOI", fields: [location_id], references: [id], onDelete: SetNull)
+  npcs         NPC[]          @relation("POIToNPC")
+  shopListings ShopListings[] @relation("POIToShopListing")
+
+  @@index([campaign_id])
+  @@index([location_id])
+}
+
+model SystemWares {
+  id          Int     @id @default(autoincrement())
+  name        String
+  baseCost    Int
+  image       String?
+  description String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userWares     UserWares[]
+  campaignWares CampaignWares[]
+}
+
+model UserWares {
+  id            Int     @id @default(autoincrement())
+  name          String
+  baseCost      Int?
+  image         String?
+  description   String?
+  userId        Int
+  systemWaresId Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user          User            @relation("UserToWare", fields: [userId], references: [id], onDelete: Cascade)
+  systemWares   SystemWares?    @relation(fields: [systemWaresId], references: [id], onDelete: SetNull)
+  campaignWares CampaignWares[]
+}
+
+model CampaignWares {
+  id            Int     @id @default(autoincrement())
+  name          String
+  baseCost      Int?
+  image         String?
+  description   String?
+  campaignId    Int
+  userWaresId   Int?
+  systemWaresId Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  campaign       Campaign       @relation("CampaignToWare", fields: [campaignId], references: [id], onDelete: Cascade)
+  fromUserWares  UserWares?     @relation(fields: [userWaresId], references: [id], onDelete: SetNull)
+  fromSystemWare SystemWares?   @relation(fields: [systemWaresId], references: [id], onDelete: SetNull)
+  shopListings   ShopListings[]
+}
+
+model ShopListings {
+  id                   Int  @id @default(autoincrement())
+  campaignWareId       Int
+  campaign_id          Int
+  location_id          Int?
+  point_of_interest_id Int?
+
+  // Location-specific settings
+  price Int
+  stock Int
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  campaignWare    CampaignWares    @relation(fields: [campaignWareId], references: [id], onDelete: Cascade)
+  campaign        Campaign         @relation(fields: [campaign_id], references: [id], onDelete: Cascade)
+  location        Location?        @relation("LocationToShopListing", fields: [location_id], references: [id], onDelete: Cascade)
+  pointOfInterest PointOfInterest? @relation("POIToShopListing", fields: [point_of_interest_id], references: [id], onDelete: Cascade)
+
+  @@index([campaignWareId])
+  @@index([campaign_id])
+  @@index([location_id])
+  @@index([point_of_interest_id])
+}
+
+enum Role {
+  dm
+  player
+}
+
+enum LocationType {
+  town
+  city
+  village
+  country
+  dungeon
+  shop
+  keep
+  fortress
+  castle
+}
